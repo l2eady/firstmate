@@ -1674,14 +1674,14 @@ test_crewmate_scaffolds_forbid_pool_administration() {
   # One shared string, not two copies: the emitted rule must be byte-identical
   # across the ship and scout scaffolds so a later edit cannot fix one and miss
   # the other.
-  ship_rule=$(awk '/^7\. Never administer/,/^$/' "$home/data/brief-pool-no-mistakes/brief.md")
-  scout_rule=$(awk '/^7\. Never administer/,/^$/' "$brief")
+  ship_rule=$(awk '/^7\. Never administer/{p=1} /^8\./{p=0} p' "$home/data/brief-pool-no-mistakes/brief.md")
+  scout_rule=$(awk '/^7\. Never administer/{p=1} /^8\./{p=0} p' "$brief")
   [ -n "$ship_rule" ] || fail "ship brief emitted no shared-infrastructure rule to compare"
   [ "$ship_rule" = "$scout_rule" ] \
     || fail "ship and scout shared-infrastructure rules have drifted apart"
 
-  ship_cd_rule=$(awk '/^8\. Never start a shell command with/,/^$/' "$home/data/brief-pool-no-mistakes/brief.md")
-  scout_cd_rule=$(awk '/^8\. Never start a shell command with/,/^$/' "$brief")
+  ship_cd_rule=$(awk '/^8\. Never start a shell command with/{p=1} /^9\./{p=0} p' "$home/data/brief-pool-no-mistakes/brief.md")
+  scout_cd_rule=$(awk '/^8\. Never start a shell command with/{p=1} /^9\./{p=0} p' "$brief")
   [ -n "$ship_cd_rule" ] || fail "ship brief emitted no leading-cd rule"
   [ "$ship_cd_rule" = "$scout_cd_rule" ] \
     || fail "scout brief leading-cd rule is missing or differs from the ship brief"
@@ -1703,6 +1703,73 @@ test_crewmate_scaffolds_forbid_pool_administration() {
     "secondmate charter must not inherit the crewmate pool-administration prohibition"
 
   pass "fm-brief.sh: every crewmate scaffold forbids administering the shared worktree pool"
+}
+
+# Unattended panes cannot answer interactive delete confirmations (including
+# harness-level checks triggered by unquoted $VAR + glob forms even with -f).
+# Every ship mode and the scout variant must emit the same concise safe-delete
+# rule verbatim, while secondmate charters omit it.
+test_crewmate_scaffolds_enforce_safe_delete() {
+  local home id brief mode ship_rule scout_rule
+  home="$TMP_ROOT/safe-delete-home"
+  mkdir -p "$home/data"
+
+  for mode in no-mistakes direct-PR direct-push local-only; do
+    id="brief-safe-delete-$mode"
+    FM_HOME="$home" "$ROOT/bin/fm-brief.sh" "$id" alpha --mode "$mode" >/dev/null 2>&1 \
+      || fail "fm-brief.sh --mode $mode exited non-zero"
+    brief="$home/data/$id/brief.md"
+    assert_grep "unattended and nobody answers confirmation prompts" "$brief" \
+      "$mode ship brief did not explain that the pane is unattended"
+    assert_grep "non-interactive commands" "$brief" \
+      "$mode ship brief did not require non-interactive delete commands"
+    # shellcheck disable=SC2016 # Literal backticks must remain unexpanded.
+    assert_grep '`rm -f`, `rm -rf`, `fs.rmSync`, `git clean`' "$brief" \
+      "$mode ship brief did not name the non-interactive delete commands"
+    # shellcheck disable=SC2016 # Literal variable-quoting examples must remain unexpanded.
+    assert_grep 'quoted `"${VAR:?}"/...`' "$brief" \
+      "$mode ship brief lost the literal quoted VAR:? target example"
+    # shellcheck disable=SC2016 # Literal $VAR example must remain unexpanded.
+    assert_grep 'never a bare `$VAR` followed by a glob' "$brief" \
+      "$mode ship brief did not forbid bare \$VAR followed by a glob"
+    # shellcheck disable=SC2016 # Literal backticks must remain unexpanded.
+    assert_grep '`.local-runtime/`' "$brief" \
+      "$mode ship brief did not name .local-runtime/ inside the worktree"
+    # shellcheck disable=SC2016 # Literal backticks must remain unexpanded.
+    assert_grep '`/tmp`' "$brief" \
+      "$mode ship brief did not name the task's own /tmp files"
+    # shellcheck disable=SC2016 # Literal backticks must remain unexpanded.
+    assert_grep '`data/<task-id>/`' "$brief" \
+      "$mode ship brief did not name the task scratch directory under data/<task-id>/"
+    assert_grep "never delete anything outside those paths" "$brief" \
+      "$mode ship brief did not forbid deleting outside the allowed scope"
+  done
+
+  FM_HOME="$home" "$ROOT/bin/fm-brief.sh" brief-safe-delete-scout alpha --scout >/dev/null 2>&1 \
+    || fail "fm-brief.sh --scout exited non-zero"
+  brief="$home/data/brief-safe-delete-scout/brief.md"
+
+  ship_rule=$(awk '/^9\. This pane is unattended/,/^$/' "$home/data/brief-safe-delete-no-mistakes/brief.md")
+  scout_rule=$(awk '/^9\. This pane is unattended/,/^$/' "$brief")
+  [ -n "$ship_rule" ] || fail "ship brief emitted no safe-delete rule"
+  [ "$ship_rule" = "$scout_rule" ] \
+    || fail "scout brief safe-delete rule is missing or differs from the ship brief"
+
+  FM_SECONDMATE_CHARTER='Supervise the alpha domain.' \
+    FM_HOME="$home" "$ROOT/bin/fm-brief.sh" brief-safe-delete-mate --secondmate alpha >/dev/null 2>&1 \
+    || fail "fm-brief.sh --secondmate exited non-zero"
+  assert_no_grep "nobody answers confirmation prompts" \
+    "$home/data/brief-safe-delete-mate/brief.md" \
+    "secondmate charter must not inherit the crewmate safe-delete rule"
+
+  FM_SECONDMATE_CHARTER='Supervise the firstmate domain.' \
+    FM_HOME="$home" "$ROOT/bin/fm-brief.sh" brief-safe-delete-mate-np --secondmate --no-projects >/dev/null 2>&1 \
+    || fail "fm-brief.sh --secondmate --no-projects exited non-zero"
+  assert_no_grep "nobody answers confirmation prompts" \
+    "$home/data/brief-safe-delete-mate-np/brief.md" \
+    "project-less secondmate charter must not inherit the crewmate safe-delete rule"
+
+  pass "fm-brief.sh: every ship mode and scout scaffold emits the shared safe-delete rule and secondmates omit it"
 }
 
 test_script_parses
@@ -1748,3 +1815,4 @@ test_branch_prefix_is_refused_where_it_does_not_apply
 test_branch_prefix_value_is_validated
 test_branch_prefix_command_is_shell_safe
 test_crewmate_scaffolds_forbid_pool_administration
+test_crewmate_scaffolds_enforce_safe_delete

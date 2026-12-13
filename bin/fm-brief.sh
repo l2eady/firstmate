@@ -117,6 +117,10 @@
 # infrastructure every lane shares - the no-mistakes daemon and the worktree pool
 # their own slot came from - so ship and scout cannot drift apart. A secondmate
 # charter omits it: that home allocates and returns slots for its own crewmates.
+# Both crewmate scaffolds also share the leading-cd rule and the unattended-pane
+# safe-delete rule (non-interactive commands, literal or quoted "${VAR:?}"/...
+# targets, scoped to the worktree and the task's own temporary/scratch paths);
+# a secondmate charter omits both.
 # --mode, --forge, --shape, and --pr are refused on scout and secondmate scaffolds: a
 # scout's deliverable is a report rather than a merge, and a charter is not a
 # delivery contract.
@@ -689,6 +693,14 @@ IFS= read -r -d '' SHARED_NO_CD_RULE <<'EOF' || true
 EOF
 SHARED_NO_CD_RULE=${SHARED_NO_CD_RULE%$'\n'}
 
+# One shared string keeps the ship and scout safe-delete rule identical.
+IFS= read -r -d '' SHARED_SAFE_DELETE_RULE <<'EOF' || true
+9. This pane is unattended and nobody answers confirmation prompts: delete temporary files only with non-interactive commands (`rm -f`, `rm -rf`, `fs.rmSync`, `git clean` as appropriate).
+   Write every delete target as a literal absolute path or a quoted `"${VAR:?}"/...` form - never a bare `$VAR` followed by a glob, which triggers an interactive confirmation even with `-f`.
+   Delete only inside this worktree (including its `.local-runtime/`) or this task's own temporary files (its own `/tmp` files and its own task scratch directory under the firstmate home's `data/<task-id>/`); never delete anything outside those paths.
+EOF
+SHARED_SAFE_DELETE_RULE=${SHARED_SAFE_DELETE_RULE%$'\n'}
+
 if [ -n "$BASE_BRANCH" ]; then
   SETUP_BASE="You are in a disposable git worktree of $REPO, at a detached HEAD on a clean copy of its base branch.
 Base branch: $BASE_BRANCH"
@@ -737,6 +749,7 @@ $CREWMATE_PAUSE_INSTRUCTIONS
    Firstmate's reply normally writes that closing line at answer time; when a blocker or wait clears WITHOUT a firstmate reply, append \`resolved [at=<epoch>]: {how it cleared}\` yourself (same \`[key=<slug>]\` if you opened it with one) as you resume.
 $SHARED_INFRA_RULE
 $SHARED_NO_CD_RULE
+$SHARED_SAFE_DELETE_RULE
 
 $WAIT_BLOCK$INBOX_SECTION
 
@@ -822,6 +835,7 @@ $ASK_USER_BLOCK
    Firstmate's reply normally writes that closing line at answer time; when a blocker or wait clears WITHOUT a firstmate reply, append \`resolved [at=<epoch>]: {how it cleared}\` yourself (same \`[key=<slug>]\` if you opened it with one) as you resume.
 $SHARED_INFRA_RULE
 $SHARED_NO_CD_RULE
+$SHARED_SAFE_DELETE_RULE
 
 $WAIT_BLOCK$INBOX_SECTION
 
