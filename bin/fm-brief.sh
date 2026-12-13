@@ -119,8 +119,8 @@
 # charter omits it: that home allocates and returns slots for its own crewmates.
 # Both crewmate scaffolds also share the leading-cd rule and the unattended-pane
 # safe-delete rule (non-interactive commands, literal or quoted "${VAR:?}"/...
-# targets, scoped to the worktree and the task's own temporary/scratch paths);
-# a secondmate charter omits both.
+# targets, scoped to the worktree and the task's own /tmp or $TMPDIR files, never
+# the firstmate home); a secondmate charter omits both.
 # --mode, --forge, --shape, and --pr are refused on scout and secondmate scaffolds: a
 # scout's deliverable is a report rather than a merge, and a charter is not a
 # delivery contract.
@@ -697,7 +697,7 @@ SHARED_NO_CD_RULE=${SHARED_NO_CD_RULE%$'\n'}
 IFS= read -r -d '' SHARED_SAFE_DELETE_RULE <<'EOF' || true
 9. This pane is unattended and nobody answers confirmation prompts: delete temporary files only with non-interactive commands (`rm -f`, `rm -rf`, `fs.rmSync`, `git clean` as appropriate).
    Write every delete target as a literal absolute path or a quoted `"${VAR:?}"/...` form - never a bare `$VAR` followed by a glob, which triggers an interactive confirmation even with `-f`.
-   Delete only inside this worktree (including its `.local-runtime/`) or this task's own temporary files (its own `/tmp` files and its own task scratch directory under the firstmate home's `data/<task-id>/`); never delete anything outside those paths.
+   Delete only inside this worktree (including its `.local-runtime/`) or files and directories this task itself created under `/tmp` or `$TMPDIR`; never delete anything outside those paths, and never delete anything in the firstmate home (brief, report, status, findings, inbox, or any `data/` path).
 EOF
 SHARED_SAFE_DELETE_RULE=${SHARED_SAFE_DELETE_RULE%$'\n'}
 

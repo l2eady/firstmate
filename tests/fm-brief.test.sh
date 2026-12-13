@@ -1735,14 +1735,14 @@ test_crewmate_scaffolds_enforce_safe_delete() {
     # shellcheck disable=SC2016 # Literal backticks must remain unexpanded.
     assert_grep '`.local-runtime/`' "$brief" \
       "$mode ship brief did not name .local-runtime/ inside the worktree"
-    # shellcheck disable=SC2016 # Literal backticks must remain unexpanded.
-    assert_grep '`/tmp`' "$brief" \
-      "$mode ship brief did not name the task's own /tmp files"
-    # shellcheck disable=SC2016 # Literal backticks must remain unexpanded.
-    assert_grep '`data/<task-id>/`' "$brief" \
-      "$mode ship brief did not name the task scratch directory under data/<task-id>/"
+    # shellcheck disable=SC2016 # Literal backticks and $TMPDIR must remain unexpanded.
+    assert_grep 'this task itself created under `/tmp` or `$TMPDIR`' "$brief" \
+      "$mode ship brief did not limit temp deletes to the task's own /tmp or \$TMPDIR files"
     assert_grep "never delete anything outside those paths" "$brief" \
       "$mode ship brief did not forbid deleting outside the allowed scope"
+    # shellcheck disable=SC2016 # Literal backticks must remain unexpanded.
+    assert_grep 'never delete anything in the firstmate home (brief, report, status, findings, inbox, or any `data/` path)' "$brief" \
+      "$mode ship brief did not forbid deleting firstmate home records"
   done
 
   FM_HOME="$home" "$ROOT/bin/fm-brief.sh" brief-safe-delete-scout alpha --scout >/dev/null 2>&1 \
