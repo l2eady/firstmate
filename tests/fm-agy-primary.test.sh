@@ -41,14 +41,27 @@ int main(int argc, char **argv) {
 C
 "$CC_BIN" -o "$FAKEBIN/agy" "$TMP_ROOT/fake-agy.c" \
   || fail "could not build the fake agy process"
+"$CC_BIN" -o "$FAKEBIN/antigravity" "$TMP_ROOT/fake-agy.c" \
+  || fail "could not build the fake antigravity process"
 FAKE_AGY="$FAKEBIN/agy"
+FAKE_ANTIGRAVITY="$FAKEBIN/antigravity"
 
-run_under_agy() {
+run_under_agy_bin() {
+  local bin=$1
+  shift
   env -u CLAUDECODE -u CLAUDE_PID -u CLAUDE_CODE_SESSION_ID \
       -u CURSOR_AGENT -u CURSOR_INVOKED_AS \
       -u GEMINI_CLI -u ATLASSIAN_AGENT_TYPE -u ROVODEV_CLI \
       -u PI_CODING_AGENT -u FM_PI_HARNESS -u FM_OMP_HARNESS -u GROK_AGENT \
-      "$@" "$FAKE_AGY" -c "$AGY_CHILD_CMD"
+      "$@" "$bin" -c "$AGY_CHILD_CMD"
+}
+
+run_under_agy() {
+  run_under_agy_bin "$FAKE_AGY" "$@"
+}
+
+run_under_antigravity() {
+  run_under_agy_bin "$FAKE_ANTIGRAVITY" "$@"
 }
 
 install_scripts() {
@@ -256,6 +269,15 @@ test_sessionstart_agy_primary_secondmate_and_worktree_scope() {
   msg=$(printf '%s' "$out" | jq -r '.injectSteps[0].systemMessage.systemMessage // empty' 2>/dev/null)
   assert_contains "$msg" "SUPERVISION OPERATING INSTRUCTIONS - primary harness: agy" \
     "primary SessionStart must inject agy supervision instructions"
+
+  rm -f "$dir/state/.lock" "$dir/state/.lock-session" "$dir/state/.session-start-complete"
+  AGY_CHILD_CMD='"$FM_HOME/bin/fm-sessionstart-agy.sh"'
+  out=$(printf '{"sessionId":"s-1b","conversationId":"c-1b","workspacePaths":["%s"],"source":"new"}' "$dir" \
+    | run_under_antigravity FM_HOME="$dir" 2>/dev/null)
+  [ -f "$dir/state/.lock" ] || fail "fm-sessionstart-agy.sh must acquire state/.lock under antigravity binary"
+  msg=$(printf '%s' "$out" | jq -r '.injectSteps[0].systemMessage.systemMessage // empty' 2>/dev/null)
+  assert_contains "$msg" "SUPERVISION OPERATING INSTRUCTIONS - primary harness: agy" \
+    "primary SessionStart under antigravity binary must inject agy supervision instructions"
 
   base=$(make_primary_dir "$TMP_ROOT/session-base")
   sm="$TMP_ROOT/session-sm"

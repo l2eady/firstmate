@@ -90,7 +90,20 @@ SH
   out=$(PATH="$fakebin:$PATH" "$HARNESS")
   [ "$out" = agy ] \
     || fail "a natively-named agy command must be detected by ancestry, got '$out'"
-  pass "fm-harness.sh: ancestry detects a natively-named agy command"
+
+  cat > "$fakebin/ps" <<'SH'
+#!/usr/bin/env bash
+case "$*" in
+  *"comm="*) printf '%s\n' '/opt/homebrew/Caskroom/antigravity-cli/1.5.24,5270640559783936/antigravity'; exit 0 ;;
+  *"args="*) printf '%s\n' '/opt/homebrew/Caskroom/antigravity-cli/1.5.24,5270640559783936/antigravity'; exit 0 ;;
+esac
+exit 1
+SH
+  chmod +x "$fakebin/ps"
+  out=$(PATH="$fakebin:$PATH" "$HARNESS")
+  [ "$out" = agy ] \
+    || fail "the Homebrew antigravity binary must be detected as agy by ancestry, got '$out'"
+  pass "fm-harness.sh: ancestry detects natively-named agy and Homebrew antigravity commands"
 }
 
 test_agy_ancestry_rejects_unrelated_mentions() {
@@ -115,14 +128,36 @@ SH
     PATH="$fakebin:$PATH" "$HARNESS")
   [ "$out" != agy ] \
     || fail "a later shell argument naming agy must not detect agy, got '$out'"
+
+  out=$(FAKE_PS_COMM=Antigravity FAKE_PS_ARGS='/Applications/Antigravity.app/Contents/MacOS/Antigravity' \
+    PATH="$fakebin:$PATH" "$HARNESS")
+  [ "$out" != agy ] \
+    || fail "capitalized desktop Antigravity must not detect agy, got '$out'"
+
+  out=$(FAKE_PS_COMM=my-antigravity FAKE_PS_ARGS='my-antigravity --serve' \
+    PATH="$fakebin:$PATH" "$HARNESS")
+  [ "$out" != agy ] \
+    || fail "an unrelated my-antigravity command must not detect agy, got '$out'"
   pass "fm-harness.sh: ancestry rejects unrelated agy mentions"
 }
 
 test_agy_claims_no_inherited_launcher_marker() {
-  local fakebin out
+  local fakebin_neutral fakebin out
   # AGENT=1 was observed on a live agy TUI as inherited launcher state, so it
   # must never promote to an agy identity the way GEMINI_CLI does for gemini.
-  out=$(AGENT=1 "$HARNESS")
+  # Use a neutral fake ps so the check stays hermetic even when run inside a
+  # live agy/antigravity session.
+  fakebin_neutral=$(fm_fakebin "$TMP_ROOT/anc-neutral")
+  cat > "$fakebin_neutral/ps" <<'SH'
+#!/usr/bin/env bash
+case "$*" in
+  *"comm="*) printf '%s\n' bash; exit 0 ;;
+  *"args="*) printf '%s\n' 'bash -lc true'; exit 0 ;;
+esac
+exit 1
+SH
+  chmod +x "$fakebin_neutral/ps"
+  out=$(AGENT=1 PATH="$fakebin_neutral:$PATH" "$HARNESS")
   [ "$out" != agy ] \
     || fail "an inherited AGENT=1 must never claim the agy identity, got '$out'"
   # Drive the hazard the other way: agy does not clear an inherited CLAUDECODE,
@@ -208,6 +243,10 @@ test_agy_tmux_names_the_native_binary_an_agent() {
   fm_backend_source tmux || fail "fm_backend_source tmux failed"
   got=$(fm_agent_process_classify_name agy)
   [ "$got" = agent ] || fail "tmux liveness must read the agy binary as an agent, got '$got'"
+  got=$(fm_agent_process_classify_name antigravity)
+  [ "$got" = agent ] || fail "tmux liveness must read the antigravity binary as an agent, got '$got'"
+  got=$(fm_agent_process_classify_name Antigravity)
+  [ "$got" = other ] || fail "tmux liveness must not read capitalized Antigravity as an agent, got '$got'"
   got=$(fm_agent_process_classify_name magyk)
   [ "$got" = other ] || fail "tmux liveness must not read magyk as an agent, got '$got'"
   got=$(fm_agent_process_classify_name bash)
@@ -849,13 +888,14 @@ test_agy_pre_trusted_path_that_never_turns_busy_fails_the_spawn() {
 }
 
 test_agy_missing_binary_refuses_before_pane_creation() {
-  local id rec out rc
+  local id rec base_sans out rc
   id="agy-missing-z5-$$"
   rec=$(make_agy_spawn_case missing "$id")
   read_agy_spawn_record "$rec"
   rm "$FAKEBIN_DIR/agy"
+  base_sans=$(fm_test_base_path_sans "$BASE_PATH" agy)
   rc=0
-  out=$(run_agy_spawn "$CASE_DIR" "$HOME_DIR" "$PROJ_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$id") || rc=$?
+  out=$(BASE_PATH="$base_sans" run_agy_spawn "$CASE_DIR" "$HOME_DIR" "$PROJ_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$id") || rc=$?
   [ "$rc" -ne 0 ] || fail "a missing agy executable should refuse the spawn"
   assert_contains "$out" "agy executable not found on PATH" "missing agy diagnostic lacked its concrete reason"
   [ -s "$CASE_DIR/launch.log" ] && fail "a missing agy executable created a launch command" || true
